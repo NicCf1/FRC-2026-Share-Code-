@@ -1,0 +1,77 @@
+# Raspberry Pi code 
+import cv2
+from pupil_apriltags import Detector
+from ntcore import NetworkTableInstance
+
+# connect to robot networktables
+ntinst = NetworkTableInstance.getDefault()
+ntinst.startClient4("vision")
+ntinst.setServer("roborio-XXXX-frc.local")
+
+table = ntinst.getTable("vision")
+
+cap = cv2.VideoCapture(0)
+
+detector = Detector(
+    families="tag36h11",
+)
+
+while True:
+
+    ret, frame = cap.read()
+
+    gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+
+    tags = detector.detect(gray)
+
+    if len(tags) > 0:
+
+        tag = tags[0]
+
+        # crude distance estimate from tag size
+        distance = 1.0 / tag.decision_margin * 5
+
+        table.putNumber("distance", distance)
+
+    else:
+        table.putNumber("distance", -1)
+
+
+
+
+#RoboRio code 
+
+import edu.wpi.first.networktables.NetworkTable;
+import edu.wpi.first.networktables.NetworkTableInstance;
+import edu.wpi.first.wpilibj.motorcontrol.PWMSparkMax;
+
+public class Robot extends TimedRobot {
+
+    PWMSparkMax shooter = new PWMSparkMax(0);
+
+    NetworkTable table = NetworkTableInstance.getDefault().getTable("vision");
+
+    @Override
+    public void teleopPeriodic() {
+
+        double distance = table.getEntry("distance").getDouble(-1);
+
+        if(distance == -1) {
+            shooter.set(0);
+            return;
+        }
+
+        double speed = calculateShooterSpeed(distance);
+
+        shooter.set(speed);
+    }
+
+    double calculateShooterSpeed(double distance){
+
+        if(distance < 1.5) return 0.4;
+        if(distance < 2.5) return 0.55;
+        if(distance < 3.5) return 0.7;
+
+        return 0.85;
+    }
+}
